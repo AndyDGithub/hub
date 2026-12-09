@@ -89,7 +89,8 @@ deploy() {
     local rel build
     rel="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
     build="$(mktemp -d)"
-    trap 'rm -rf "$build"' EXIT
+    # Chemin développé maintenant : à la sortie du script, la variable locale n'existe plus.
+    trap "rm -rf '$build'" EXIT
 
     echo "→ Construction de $rel"
     git archive HEAD | tar -x -C "$build"
