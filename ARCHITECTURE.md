@@ -96,7 +96,7 @@ Fichiers : taille max et durée de conservation par outil ; jamais servis depuis
 
 | Phase | Contenu | État |
 |---|---|---|
-| 0 — Fondations | git, dépôt privé, CI tests, bêta sur sous-domaine | fait (bêta : sous-domaine créé, rien de déployé) |
+| 0 — Fondations | git, dépôt privé, CI tests, bêta sur sous-domaine | fait (scripts de déploiement prêts, 1er déploiement à faire) |
 | 1 — Connaissance | fiches, import megadoc et cours, recherche FULLTEXT, résolutions d'erreurs, serveur MCP (`laravel/mcp`) | fait (OCR des PDF scannés : voir dette) |
 | 2 — Partage | visibilité par contenu, tokens par outil | |
 | 3 — Événements | webhooks vers telegram-notifier, dashboard, envoi du mot de passe temporaire | |
@@ -128,6 +128,22 @@ Une fiche est un `contents` (comme docs et cours) avec `type` : `concept`, `reso
   dans `hub.knowledge.secret_scan_allow`, après relecture ; jamais pour des notes personnelles.
 - Serveur MCP `POST /mcp/hub` (token Sanctum) : `search-knowledge`, `get-fiche` (lecture), `record-resolution` (écriture).
   Les outils non autorisés pour le token n'apparaissent même pas dans `tools/list`.
+
+## Déploiement (bêta : `beta-api.andy-montaru.fr`)
+
+Depuis le PC, sur un commit poussé avec CI verte. Aucun outil de build sur le serveur (ni git, ni composer, ni npm).
+
+- `deploy/deploy.sh init` (une fois) : crée `~/apps/hub/{releases,shared}` et `shared/.env` ; `APP_KEY`, `JWT_SECRET`,
+  `PASSWORD_PEPPER` sont générés sur le serveur et jamais affichés. Seul `DB_PASSWORD` est à saisir (`nano`).
+- `deploy/deploy.sh` : construit le commit (`composer install --no-dev`), l'envoie dans `releases/<date>-<commit>`,
+  lance `migrate`, `db:seed` (rôles), `optimize`, puis bascule le lien `current` (atomique) et vérifie `GET /up`.
+  Une étape qui échoue arrête tout avant la bascule et supprime la version : le site reste sur l'ancienne. 5 versions gardées.
+- `deploy/deploy.sh rollback` : lien `current` sur la version précédente (les migrations ne sont pas annulées :
+  elles doivent rester compatibles avec la version d'avant).
+- Racine web du sous-domaine (cPanel) : `apps/hub/current/public`. La version de PHP choisie dans MultiPHP est écrite
+  dans `public/.htaccess` : le script la reporte dans chaque nouvelle version.
+- `deploy/import-knowledge.sh [--write]` : megadoc + cours vers la base de la bêta, lancés depuis le PC
+  (pdftotext absent d'o2switch) par un tunnel SSH ; identifiants lus dans le `.env` du serveur, jamais écrits sur le PC.
 
 ## Dette connue
 
