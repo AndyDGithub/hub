@@ -145,8 +145,9 @@ Reste :
 - [ ] **Le `.env` local pointe sur la base de prod o2switch** (`viyo8618_DOCS_ANDY`) : passer sur la base de dev
   (`compose.yaml`) ; ne jamais lancer `migrate:fresh` avec ce `.env`.
 - [ ] Cours : 36 PDF sans couche texte (scans, dont tous les cours de CryptCode) → OCR à prévoir (`ocrmypdf`, worker, ADR-8).
-- [ ] Cours : 3 fichiers sautés pour secret possible (`synthese_CloudSys.md`, `synthese_CyberSec.md` : identifiants de labo ;
-  `BDA Lc00 Welcome.pdf` : clé d'inscription Moodle) → retirer la valeur du fichier puis relancer l'import.
+- [x] Cours : faux positifs du détecteur de secrets dans `synthese_CloudSys.md` (`Secret: aws-credentials`, nom d'un Secret K8s)
+  et `synthese_CyberSec.md` (`password: généré à l'install`) → reformulés dans les fichiers (2026-12-09).
+  `BDA Lc00 Welcome.pdf` reste volontairement sauté (clé d'inscription Moodle, page sans contenu de cours).
 - [ ] `GET /api/docs` (public) renvoie l'e-mail de l'auteur → ne garder que le nom (phase 2, visibilité).
 - [ ] `POST /auth/refresh` ne vérifie pas `is_banned` (les routes protégées le font, mais le token est quand même émis).
 - [ ] Envoi automatique du mot de passe temporaire (e-mail ou Telegram) : phase 3, événement `user.created`.
