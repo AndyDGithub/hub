@@ -42,11 +42,11 @@ ENV="$APP_DIR/shared/.env"
 if [ -e "$ENV" ]; then echo "$ENV existe déjà : rien changé."; exit 0; fi
 
 umask 077                                    # .env lisible par toi seul
-hex() { "$PHP" -r 'echo bin2hex(random_bytes(32));'; }
+hex() { "$PHP" -r 'echo bin2hex(random_bytes(32));' </dev/null; }
 cat > "$ENV" <<EOF
 APP_NAME=Hub
 APP_ENV=production
-APP_KEY=base64:$("$PHP" -r 'echo base64_encode(random_bytes(32));')
+APP_KEY=base64:$("$PHP" -r 'echo base64_encode(random_bytes(32));' </dev/null)
 APP_DEBUG=false
 APP_URL=$URL
 APP_LOCALE=fr
@@ -113,9 +113,10 @@ if [ -f current/public/.htaccess ]; then
 fi
 cd "$R"
 # Si une étape échoue (set -e), on s'arrête AVANT la bascule : l'ancienne version reste en ligne.
-"$PHP" artisan migrate --force
-"$PHP" artisan db:seed --force          # rôles et permissions (idempotent)
-"$PHP" artisan optimize
+# </dev/null : le script arrive par l'entrée standard de `bash -s` ; une commande qui la lirait avalerait la suite.
+"$PHP" artisan migrate --force </dev/null
+"$PHP" artisan db:seed --force </dev/null          # rôles et permissions (idempotent)
+"$PHP" artisan optimize </dev/null
 cd ~/"$APP_DIR"
 ln -sfn "$R" current.tmp && mv -Tf current.tmp current   # rename = bascule atomique
 ls -1d releases/* | head -n -"$KEEP" | xargs -r rm -rf
