@@ -17,7 +17,12 @@ APP_DIR="${DEPLOY_DIR:-apps/hub}"                      # relatif au home du comp
 URL="${DEPLOY_URL:-https://beta-api.andy-montaru.fr}"
 DB_NAME="${DEPLOY_DB:-viyo8618_DOCS_BDD}"
 DB_USER="${DEPLOY_DB_USER:-viyo8618_ADMIN}"
-PHP="${DEPLOY_PHP:-/opt/cpanel/ea-php84/root/usr/bin/php}"   # `php` en SSH = 8.1, trop vieux
+# Lanceur PHP 8.4 créé par `init` sur le serveur (`php` en SSH = 8.1, trop vieux). DEPLOY_PHP : autre PHP (tests).
+PHP="${DEPLOY_PHP:-}"
+# PHP 8.4 de CloudLinux. Sans PHP_INI_SCAN_DIR il démarre sans mbstring, intl, dom…, qui sont dans la
+# configuration du compte (cPanel → Select PHP Version → 8.4) : /etc/cl.php.d/alt-php84.
+ALT_PHP=/opt/alt/php84/usr/bin/php
+ALT_INI=/etc/cl.php.d/alt-php84
 KEEP=5
 
 die() { echo "ERREUR : $*" >&2; exit 1; }
@@ -34,10 +39,26 @@ check() {
 }
 
 init() {
-    remote "APP_DIR='$APP_DIR' PHP='$PHP' URL='$URL' DB_NAME='$DB_NAME' DB_USER='$DB_USER' bash -s" <<'REMOTE'
+    remote "APP_DIR='$APP_DIR' PHP='$PHP' ALT_PHP='$ALT_PHP' ALT_INI='$ALT_INI' URL='$URL' DB_NAME='$DB_NAME' DB_USER='$DB_USER' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~
 mkdir -p "$APP_DIR"/releases "$APP_DIR"/shared/storage/{app/public,framework/{cache/data,sessions,views},logs}
+
+if [ -z "$PHP" ]; then
+    PHP="$HOME/$APP_DIR/php"
+    printf '%s\n' '#!/bin/bash' \
+        "# PHP 8.4 + extensions du compte (cPanel → Select PHP Version). Usage : ~/$APP_DIR/php artisan …" \
+        "export PHP_INI_SCAN_DIR=$ALT_INI" \
+        "exec $ALT_PHP \"\$@\"" > "$PHP"
+    chmod 700 "$PHP"
+fi
+missing=""
+for m in pdo_mysql mbstring openssl tokenizer xml ctype fileinfo dom filter session; do
+    "$PHP" -m </dev/null | grep -qix "$m" || missing="$missing $m"
+done
+[ -z "$missing" ] || { echo "ERREUR : extensions PHP manquantes :$missing (cPanel → Select PHP Version → 8.4 → les cocher)." >&2; exit 1; }
+echo "PHP $("$PHP" -r 'echo PHP_VERSION;' </dev/null), extensions OK : $PHP"
+
 ENV="$APP_DIR/shared/.env"
 if [ -e "$ENV" ]; then echo "$ENV existe déjà : rien changé."; exit 0; fi
 
@@ -83,7 +104,7 @@ deploy() {
     [ -z "$(git status --porcelain)" ] || die "modifications non commitées : on déploie un commit, pas un dossier de travail."
     git fetch -q origin main
     [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "HEAD n'est pas origin/main : pousse d'abord et attends la CI verte."
-    remote "grep -q '^DB_PASSWORD=..*' '$APP_DIR/shared/.env'" 2>/dev/null \
+    remote "grep -q '^DB_PASSWORD=..*' '$APP_DIR/shared/.env' && { [ -n '$PHP' ] || [ -x '$APP_DIR/php' ]; }" 2>/dev/null \
         || die "pas de .env complet sur le serveur : deploy/deploy.sh init, puis renseigne DB_PASSWORD."
 
     local rel build
@@ -103,6 +124,7 @@ deploy() {
     echo "→ Migrations, rôles, caches, bascule"
     remote "APP_DIR='$APP_DIR' PHP='$PHP' REL='$rel' KEEP='$KEEP' bash -s" <<'REMOTE'
 set -euo pipefail
+PHP="${PHP:-$HOME/$APP_DIR/php}"
 cd ~/"$APP_DIR"
 R="releases/$REL"
 # Échec avant la bascule → version supprimée : un `rollback` ne doit jamais tomber sur une version jamais mise en ligne.

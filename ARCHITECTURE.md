@@ -63,7 +63,9 @@ qui obtient des identifiants cloud courts via OIDC. State dans un bucket chiffr�
 **Aucune clé cloud sur l'hébergement web.**
 
 ### ADR-6 — Hébergement : o2switch d'abord, portable ensuite (accepté)
-- PHP minimum **8.4** (dépendances Symfony 8). Sur o2switch, `php` en CLI = 8.1 → utiliser `/opt/cpanel/ea-php84/root/usr/bin/php` pour `artisan`.
+- PHP minimum **8.4** (dépendances Symfony 8). Sur o2switch (CloudLinux), `php` en CLI = 8.1 et `/opt/alt/php84/usr/bin/php` seul démarre sans mbstring/intl/dom :
+  utiliser le lanceur `~/apps/hub/php artisan …` créé par `deploy/deploy.sh init` (`PHP_INI_SCAN_DIR=/etc/cl.php.d/alt-php84`).
+  Base : MariaDB `viyo8618_DOCS_BDD` (le PostgreSQL d'o2switch est en 9.6, et la recherche utilise `MATCH … AGAINST`).
 - Pas de worker permanent ni de websockets : files traitées par cron (`queue:work --stop-when-empty`).
 - Configuration 100 % par variables d'environnement (jamais `env()` hors de `config/`) pour pouvoir déménager
   sur un VPS ou le cluster sans réécriture.
