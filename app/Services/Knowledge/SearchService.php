@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
  */
 class SearchService
 {
+    /** Poids des livres de référence (type doc) dans le classement. */
+    private const REFERENCE_WEIGHT = 0.3;
+
     /** @return Collection<int, array{id:int, slug:string, type:string, title:string, excerpt:?string, score:float, snippet:string}> */
     public function search(string $query, ?string $type = null, int $limit = 10): Collection
     {
@@ -29,7 +32,10 @@ class SearchService
         if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             // Requête liée (?) : le texte de l'utilisateur n'est jamais concaténé dans le SQL.
             $match = 'MATCH(title, excerpt, body) AGAINST (? IN NATURAL LANGUAGE MODE)';
-            $builder->selectRaw("$match AS score", [$query])
+            // Un livre entier contient presque tous les mots : il remonterait sur n'importe quelle requête.
+            // Son score est réduit pour qu'un support de cours ou une synthèse pertinente passe devant.
+            $weight = 'CASE type WHEN \'doc\' THEN '.self::REFERENCE_WEIGHT.' ELSE 1 END';
+            $builder->selectRaw("$match * $weight AS score", [$query])
                 ->whereRaw("$match > 0", [$query])
                 ->orderByDesc('score');
         } else {

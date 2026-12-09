@@ -97,7 +97,7 @@ Fichiers : taille max et durée de conservation par outil ; jamais servis depuis
 | Phase | Contenu | État |
 |---|---|---|
 | 0 — Fondations | git, dépôt privé, CI tests, bêta sur sous-domaine | fait (bêta : sous-domaine créé, rien de déployé) |
-| 1 — Connaissance | fiches, import megadoc, recherche FULLTEXT, résolutions d'erreurs, serveur MCP (`laravel/mcp`) | fait, sauf import `~/hesso_save` (dossier illisible, voir dette) |
+| 1 — Connaissance | fiches, import megadoc et cours, recherche FULLTEXT, résolutions d'erreurs, serveur MCP (`laravel/mcp`) | fait (OCR des PDF scannés : voir dette) |
 | 2 — Partage | visibilité par contenu, tokens par outil | |
 | 3 — Événements | webhooks vers telegram-notifier, dashboard, envoi du mot de passe temporaire | |
 | 4 — Outils | catalogue + jobs (ADR-8) ; d'abord éditeur d'images (navigateur), puis PDF, puis workers | |
@@ -118,6 +118,14 @@ Une fiche est un `contents` (comme docs et cours) avec `type` : `concept`, `reso
   Erreur connue → `known`, compteur +1 ; inconnue sans solution → `unknown` + fiches proches ; avec solution → `created`.
   L'empreinte ignore chemins, nombres, adresses : la même erreur dans un autre fichier est reconnue.
 
+- `php artisan hub:courses:import ~/hesso_courses` (copie locale de `~/hesso_save`, `--write` pour écrire, `--module=X` pour un seul module).
+  Prend `<Module>/*.{md,pdf}` et `<Module>/docs/**.{pdf,html,md}` ; le code, les builds et les données des projets ne sont pas parcourus.
+  Texte des PDF via `pdftotext` (poppler, absent d'o2switch : l'import se lance depuis un poste). Le type vient du nom :
+  `synthese*`/`fiche*`/`study_notes*` → `course` (tag `synthese`), notes datées → `note`, examens/corrigés/séries/exercices → `exercise`,
+  texte > 200 000 caractères → `doc` (livre de référence, score × 0,3 dans la recherche pour ne pas écraser les supports).
+  Tags : `cours`, le module, le genre. Métadonnées : module, chemin, format, pages. Fichiers au texte identique importés une seule fois.
+  Un « secret » détecté dans un support publié (clé AWS de démo, identifiants de VM de TP) peut être autorisé fichier par fichier
+  dans `hub.knowledge.secret_scan_allow`, après relecture ; jamais pour des notes personnelles.
 - Serveur MCP `POST /mcp/hub` (token Sanctum) : `search-knowledge`, `get-fiche` (lecture), `record-resolution` (écriture).
   Les outils non autorisés pour le token n'apparaissent même pas dans `tools/list`.
 
@@ -136,8 +144,9 @@ Corrigé le 2026-11-24 :
 Reste :
 - [ ] **Le `.env` local pointe sur la base de prod o2switch** (`viyo8618_DOCS_ANDY`) : passer sur la base de dev
   (`compose.yaml`) ; ne jamais lancer `migrate:fresh` avec ce `.env`.
-- [ ] `~/hesso_save` et `~/Documents` sur le serveur appartiennent à `nobody:nobody` en `d---------` : illisibles par le compte
-  → ticket o2switch (chown vers `viyo8618`) avant de pouvoir importer les cours.
+- [ ] Cours : 36 PDF sans couche texte (scans, dont tous les cours de CryptCode) → OCR à prévoir (`ocrmypdf`, worker, ADR-8).
+- [ ] Cours : 3 fichiers sautés pour secret possible (`synthese_CloudSys.md`, `synthese_CyberSec.md` : identifiants de labo ;
+  `BDA Lc00 Welcome.pdf` : clé d'inscription Moodle) → retirer la valeur du fichier puis relancer l'import.
 - [ ] `GET /api/docs` (public) renvoie l'e-mail de l'auteur → ne garder que le nom (phase 2, visibilité).
 - [ ] `POST /auth/refresh` ne vérifie pas `is_banned` (les routes protégées le font, mais le token est quand même émis).
 - [ ] Envoi automatique du mot de passe temporaire (e-mail ou Telegram) : phase 3, événement `user.created`.

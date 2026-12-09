@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\JwtService;
 use App\Services\PasswordService;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -103,5 +104,38 @@ class KnowledgeTest extends TestCase
     public function test_import_stops_on_missing_path(): void
     {
         $this->artisan('hub:knowledge:import', ['paths' => ['/nonexistent/megadoc'], '--write' => true])->assertFailed();
+    }
+
+    public function test_course_import_tags_module_dedupes_and_honours_reviewed_sources(): void
+    {
+        $root = sys_get_temp_dir().'/courses-test-'.uniqid();
+        mkdir("$root/CloudSys/docs", 0777, true);
+        $notes = "# Séance 1\n\n".str_repeat('Les conteneurs isolent les processus avec les namespaces. ', 15);
+        file_put_contents("$root/CloudSys/synthese_CloudSys.md", "# Synthèse Cloud\n\n".str_repeat('Kubernetes planifie les pods sur les nœuds. ', 15));
+        file_put_contents("$root/CloudSys/2026-03-01_notes.md", $notes);
+        file_put_contents("$root/CloudSys/26-03-01_note.md", $notes);   // même texte sous un autre nom
+        file_put_contents("$root/CloudSys/docs/demo.html", '<html><script>x()</script><p>'.str_repeat('Exemple de lab : password: mininet123 sur la VM. ', 15).'</p></html>');
+
+        try {
+            $this->artisan('hub:courses:import', ['root' => $root, '--write' => true])->assertSuccessful();
+            $this->assertSame(2, Content::query()->count());   // doublon ignoré, page HTML sautée (secret)
+
+            config()->set('hub.knowledge.secret_scan_allow', ['hesso/CloudSys/docs/demo.html']);
+            $this->artisan('hub:courses:import', ['root' => $root, '--write' => true])->assertSuccessful();
+
+            $this->assertSame(3, Content::query()->count());
+            $synthese = Content::query()->where('source', 'hesso/CloudSys/synthese_CloudSys.md')->firstOrFail();
+            $this->assertSame('course', $synthese->type);
+            $this->assertEqualsCanonicalizing(['cours', 'cloudsys', 'synthese'], $synthese->tags->pluck('name')->all());
+            $this->assertSame('CloudSys', $synthese->metadata['module']);
+            $this->assertStringNotContainsString('x()', Content::query()->where('source', 'hesso/CloudSys/docs/demo.html')->value('body'));
+        } finally {
+            (new Filesystem)->deleteDirectory($root);
+        }
+    }
+
+    public function test_course_import_stops_on_missing_root(): void
+    {
+        $this->artisan('hub:courses:import', ['root' => '/nonexistent/courses', '--write' => true])->assertFailed();
     }
 }

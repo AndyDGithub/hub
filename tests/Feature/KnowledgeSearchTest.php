@@ -61,4 +61,17 @@ class KnowledgeSearchTest extends TestCase
         $this->assertSame('Docker volumes', $results[0]['title']);
         $this->assertNotContains('Circuit breaker', array_column($results, 'title'));
     }
+
+    public function test_reference_books_rank_after_course_material(): void
+    {
+        // Cas réel : un livre long qui cite le terme quelques fois parmi beaucoup d'autres sujets.
+        $filler = str_repeat('Routage, commutation, VLAN, BGP, sécurité, qualité de service. ', 60);
+        $this->fiche('Manuel réseau complet', $filler.str_repeat('Le protocole OpenFlow pilote les commutateurs. ', 3).$filler, 'doc');
+        $this->fiche('Cours SDN', 'OpenFlow sépare le plan de contrôle du plan de données.', 'course');
+        $this->fiche('Docker volumes', 'Un volume Docker persiste les données.');
+
+        $results = $this->getJson('/api/knowledge/search?q=openflow', $this->as('reader'))->assertOk()->json('results');
+
+        $this->assertSame(['Cours SDN', 'Manuel réseau complet'], array_column($results, 'title'));
+    }
 }

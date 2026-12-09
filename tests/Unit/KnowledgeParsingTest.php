@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\Knowledge\CourseParser;
 use App\Services\Knowledge\ErrorNormalizer;
 use App\Services\Knowledge\MegadocParser;
 use App\Services\Knowledge\SecretScanner;
@@ -67,5 +68,41 @@ class KnowledgeParsingTest extends TestCase
         $this->assertContains('clé OpenAI/Anthropic', $s->scan('OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz123456'));
         $this->assertContains('mot de passe en clair', $s->scan('DB_PASSWORD=hunter2hunter2'));
         $this->assertSame([], $s->scan("PASSWORD_PEPPER=\nAPI_KEY=<ta-clé>\nexport TOKEN=\${TOKEN}"));
+    }
+
+    public function test_course_files_are_classified_by_name_and_tagged_with_module(): void
+    {
+        $p = new CourseParser;
+        $slides = str_repeat('Kubernetes orchestre des conteneurs sur plusieurs machines. ', 20);
+
+        $synthese = $p->parse('CloudSys/synthese_CloudSys.md', "# Synthèse Cloud\n\nCe document résume tout le module CloudSys pour l'examen.");
+        $this->assertSame(['course', 'Synthèse Cloud'], [$synthese['type'], $synthese['title']]);
+        $this->assertSame(['cours', 'CloudSys', 'synthese'], $synthese['tags']);
+        $this->assertSame('hesso/CloudSys/synthese_CloudSys.md', $synthese['source']);
+
+        $this->assertSame('note', $p->parse('MA-BDA/2026-03-20_notes.md', '# Notes')['type']);
+        $this->assertSame('note', $p->parse('MA-HPQC/26-02-18_note.md', '# Notes')['type']);
+        // Accents et majuscules ignorés : « Série », « Corr-Exam » sont des exercices.
+        $this->assertSame('exercise', $p->parse('CryptCode/docs/Série_2.pdf', $slides)['type']);
+        $this->assertSame('exercise', $p->parse('CryptCode/docs/Corr-Exam-MSE-24.pdf', $slides)['type']);
+
+        $pdf = $p->parse('CloudSys/docs/k8s_session_3.pdf', $slides, ['pages' => 12]);
+        $this->assertSame(['course', 'CloudSys · k8s session 3'], [$pdf['type'], $pdf['title']]);
+        $this->assertSame(['module' => 'CloudSys', 'path' => 'CloudSys/docs/k8s_session_3.pdf', 'format' => 'pdf', 'pages' => 12], $pdf['metadata']);
+        $this->assertStringStartsWith('Kubernetes orchestre', $pdf['excerpt']);
+
+        // Un livre entier n'est pas un support de cours.
+        $book = $p->parse('CyberSec/docs/OWASP_Guide.pdf', str_repeat('a ', CourseParser::REFERENCE_CHARS));
+        $this->assertSame(['doc', 'reference'], [$book['type'], $book['tags'][2]]);
+    }
+
+    public function test_pdf_text_is_cleaned(): void
+    {
+        $clean = (new CourseParser)->clean("Slide 1   \f\fSlide 2\r\n\n\n\n\nfin\xFF");
+
+        $this->assertStringNotContainsString("\f", $clean);
+        $this->assertStringNotContainsString("\n\n\n", $clean);
+        $this->assertTrue(mb_check_encoding($clean, 'UTF-8'));
+        $this->assertStringStartsWith("Slide 1\n\nSlide 2", $clean);
     }
 }

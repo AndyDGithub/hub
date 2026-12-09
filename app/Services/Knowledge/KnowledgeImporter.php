@@ -14,7 +14,7 @@ class KnowledgeImporter
     public function __construct(private readonly SecretScanner $secrets) {}
 
     /**
-     * @param  list<array>  $fiches  sortie de MegadocParser
+     * @param  list<array>  $fiches  sortie de MegadocParser ou CourseParser
      * @return list<array{source:string, title:string, action:'create'|'update'|'unchanged'|'skipped', reason?:string}>
      */
     public function sync(array $fiches, bool $write): array
@@ -23,13 +23,18 @@ class KnowledgeImporter
         foreach ($fiches as $fiche) {
             $line = ['source' => $fiche['source'], 'title' => $fiche['title']];
 
-            if ($found = $this->secrets->scan($fiche['body'])) {
+            $reviewed = in_array($fiche['source'], config('hub.knowledge.secret_scan_allow', []), true);
+            if (! $reviewed && $found = $this->secrets->scan($fiche['body'])) {
                 $report[] = $line + ['action' => 'skipped', 'reason' => 'secret possible : '.implode(', ', $found)];
 
                 continue;
             }
 
-            $hash = hash('sha256', $fiche['type']."\n".$fiche['title']."\n".$fiche['body']."\n".implode(',', $fiche['tags']));
+            $metadata = $fiche['metadata'] ?? null;
+            // Les métadonnées ne comptent dans l'empreinte que si elles existent : les fiches megadoc
+            // (sans métadonnées) gardent leur empreinte d'avant et ne sont pas réécrites pour rien.
+            $hash = hash('sha256', $fiche['type']."\n".$fiche['title']."\n".$fiche['body']."\n".implode(',', $fiche['tags'])
+                .($metadata ? "\n".json_encode($metadata) : ''));
             $existing = Content::withTrashed()->where('source', $fiche['source'])->first();
             $action = match (true) {
                 $existing === null => 'create',
@@ -39,7 +44,7 @@ class KnowledgeImporter
 
             if ($write && $action !== 'unchanged') {
                 // Une transaction par fiche : une erreur sur une fiche n'en laisse aucune à moitié écrite.
-                DB::transaction(function () use ($fiche, $hash, $existing) {
+                DB::transaction(function () use ($fiche, $hash, $existing, $metadata) {
                     $content = $existing ?? new Content(['status' => 'published', 'published_at' => now()]);
                     $content->fill([
                         'type' => $fiche['type'],
@@ -49,6 +54,7 @@ class KnowledgeImporter
                         'body' => $fiche['body'],
                         'source' => $fiche['source'],
                         'source_hash' => $hash,
+                        'metadata' => $metadata,
                     ])->save();
                     Tagger::sync($content, $fiche['tags']);
                 });

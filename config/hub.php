@@ -34,6 +34,19 @@ return [
     'knowledge' => [
         // Fichiers jamais importés (noms exacts) : exports bruts qui parlent de tout et polluent la recherche.
         'import_exclude' => ['claude-config.md', 'claude-config-summary.md'],
+
+        // Sources relues à la main dont les « secrets » détectés sont des exemples publiés dans le support
+        // (clé AWS de démo, code vulnérable OWASP, identifiants de VM de TP). Ne jamais y ajouter
+        // des notes personnelles : un mot de passe réel doit être retiré du fichier, pas autorisé ici.
+        'secret_scan_allow' => [
+            'hesso/CloudSys/docs/12 Cloud security 2.pdf',
+            'hesso/CyberSec/docs/OWASP_Code_Review_Guide_v2.pdf',
+            'hesso/CyberSec/docs/Report_Ruag-Espionage-Case.pdf',
+            'hesso/TSM-AdvComArc/docs/Lesson 3_2026 Mobile cells WIFI security final-2.pdf',
+            'hesso/TSM-AdvComArc/docs/Software_Defined_Networks_with_OpenFlow_Book.pdf',
+            'hesso/TSM-SoftwEng/docs/Demeyer - Object-Oriented Reengineering Patterns.pdf',
+            'hesso/TSM-SoftwEng/docs/Orchestration__2025_2026_v2.pdf',
+        ],
     ],
 
 ];
