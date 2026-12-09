@@ -110,6 +110,8 @@ deploy() {
     local rel build
     rel="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
     build="$(mktemp -d)"
+    # mktemp crée le dossier en 700 et rsync -a recopie ces droits : Apache ne pourrait pas entrer dans la version.
+    chmod 755 "$build"
     # Chemin développé maintenant : à la sortie du script, la variable locale n'existe plus.
     trap "rm -rf '$build'" EXIT
 
