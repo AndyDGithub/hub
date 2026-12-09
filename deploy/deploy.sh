@@ -105,6 +105,8 @@ deploy() {
 set -euo pipefail
 cd ~/"$APP_DIR"
 R="releases/$REL"
+# Échec avant la bascule → version supprimée : un `rollback` ne doit jamais tomber sur une version jamais mise en ligne.
+trap 'rm -rf "$HOME/$APP_DIR/$R"; echo "Échec : $REL supprimée, la version en ligne n a pas changé." >&2' ERR
 ln -s ../../shared/storage "$R/storage"
 ln -s ../../shared/.env "$R/.env"
 # cPanel (MultiPHP) écrit le choix de version PHP dans le .htaccess de la racine web.
@@ -120,6 +122,7 @@ cd "$R"
 "$PHP" artisan optimize </dev/null
 cd ~/"$APP_DIR"
 ln -sfn "$R" current.tmp && mv -Tf current.tmp current   # rename = bascule atomique
+trap - ERR                                               # en ligne : ne plus jamais la supprimer
 ls -1d releases/* | head -n -"$KEEP" | xargs -r rm -rf
 echo "En ligne : $REL"
 REMOTE
