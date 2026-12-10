@@ -50,11 +50,10 @@ class AttachmentController extends Controller
     {
         $attachment = Attachment::query()->with('content')->findOrFail($id);
 
-        if ($attachment->content && $attachment->content->status !== 'published') {
-            $user = $request->user();
-            if (! $user || ! $user->hasAnyRole(['admin', 'maintainer'])) {
-                return response()->json(['message' => 'Forbidden'], 403);
-            }
+        // Pièce jointe d'un brouillon ou d'une archive : mêmes règles que pour lire la fiche.
+        // 404 plutôt que 403 pour ne pas confirmer qu'elle existe.
+        if ($attachment->content?->status !== 'published' && ! $request->user()->can('content.update')) {
+            abort(404);
         }
 
         return Storage::disk($attachment->disk)->download($attachment->path, $attachment->filename);

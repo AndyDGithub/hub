@@ -87,6 +87,12 @@ class AuthController extends Controller
         }
 
         $jwt->blacklist($payload['jti'], $payload['r_exp']);
+
+        // Un compte banni ne prolonge pas sa session (l'ancien token vient d'être révoqué ci-dessus).
+        if ($user->is_banned) {
+            return response()->json(['message' => 'Your account is banned'], 403);
+        }
+
         $newToken = $jwt->issueToken($user);
 
         return response()->json([
