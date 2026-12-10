@@ -24,6 +24,7 @@ class Content extends Model
         'source',
         'source_hash',
         'status',
+        'visibility',
         'verification',
         'metadata',
         'author_id',

@@ -18,9 +18,9 @@ class GetFicheTool extends Tool
 {
     use AuthorizesTool;
 
-    protected function permission(): string
+    protected function permissions(): array
     {
-        return 'content.read';
+        return ['content.read', 'content.read.public'];
     }
 
     protected function ability(): string
@@ -35,6 +35,7 @@ class GetFicheTool extends Tool
         $content = Content::query()
             ->where('slug', $validated['slug'])
             ->where('status', '!=', 'archived')
+            ->when($this->publicOnly($request), fn ($q) => $q->where('visibility', 'public'))
             ->with(['tags:id,name', 'resolution'])
             ->first();
 

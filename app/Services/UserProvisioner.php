@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -13,7 +12,10 @@ use InvalidArgumentException;
  */
 class UserProvisioner
 {
-    public function __construct(private readonly PasswordService $passwords) {}
+    public function __construct(
+        private readonly PasswordService $passwords,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /** Rôles que $creator a le droit d'attribuer (vide si aucun). null = console (tous). */
     public function assignableRoles(?User $creator): array
@@ -36,44 +38,49 @@ class UserProvisioner
      * Crée le compte avec un mot de passe temporaire et renvoie [User, mot de passe en clair].
      * Le mot de passe en clair n'est stocké nulle part : il faut le transmettre tout de suite.
      *
+     * Compte de service ($service = true, console seulement) : pour un outil (agent du portfolio, atodo).
+     * Son mot de passe est aléatoire et jamais affiché : il ne peut pas se connecter, seulement
+     * utiliser les tokens d'outil qu'on lui crée (hub:token:create).
+     *
      * @param  array{name: string, email: string, username?: ?string, role: string}  $data
-     * @return array{0: User, 1: string}
+     * @return array{0: User, 1: ?string}
      */
-    public function create(array $data, ?User $creator, ?string $ip = null): array
+    public function create(array $data, ?User $creator, bool $service = false): array
     {
         // Vérifié ici aussi (pas seulement dans la validation HTTP) pour couvrir la console.
         if (! in_array($data['role'], $this->assignableRoles($creator), true)) {
             throw new InvalidArgumentException("Rôle « {$data['role']} » non attribuable.");
         }
 
+        if ($service && $creator !== null) {
+            throw new InvalidArgumentException('Les comptes de service se créent depuis la console.');
+        }
+
         $temporary = $this->passwords->generateTemporary();
+        // Service : 64 caractères aléatoires jetés aussitôt, personne ne les connaît.
+        $password = $service ? bin2hex(random_bytes(32)) : $temporary;
 
         // Transaction : pas de compte sans rôle ni sans trace dans le journal d'audit.
-        $user = DB::transaction(function () use ($data, $creator, $ip, $temporary) {
+        $user = DB::transaction(function () use ($data, $creator, $service, $password) {
             $user = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'username' => $data['username'] ?? null,
-                'password' => $this->passwords->hash($temporary),
+                'password' => $this->passwords->hash($password),
             ]);
-            $user->forceFill([
-                'must_change_password' => true,
-                'temporary_password_expires_at' => now()->addHours((int) config('hub.passwords.temporary_ttl_hours')),
-            ])->save();
+            if (! $service) {
+                $user->forceFill([
+                    'must_change_password' => true,
+                    'temporary_password_expires_at' => now()->addHours((int) config('hub.passwords.temporary_ttl_hours')),
+                ])->save();
+            }
             $user->assignRole($data['role']);
 
-            AuditLog::query()->create([
-                'user_id' => $creator?->id,
-                'action' => 'user.created',
-                'auditable_type' => User::class,
-                'auditable_id' => $user->id,
-                'meta' => ['role' => $data['role'], 'via' => $creator ? 'api' : 'console'],
-                'ip_address' => $ip,
-            ]);
+            $this->audit->record('user.created', $user, ['role' => $data['role'], 'service' => $service], $creator ?? false);
 
             return $user;
         });
 
-        return [$user, $temporary];
+        return [$user, $service ? null : $temporary];
     }
 }

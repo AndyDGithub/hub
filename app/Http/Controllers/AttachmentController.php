@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attachment;
-use App\Models\AuditLog;
 use App\Models\Content;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class AttachmentController extends Controller
 {
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, AuditLogger $audit): JsonResponse
     {
         $validated = $request->validate([
             'content_id' => ['required', 'integer', 'exists:contents,id'],
@@ -33,15 +33,7 @@ class AttachmentController extends Controller
             'size' => $file->getSize(),
         ]);
 
-        AuditLog::query()->create([
-            'user_id' => $request->user()?->id,
-            'action' => 'attachment.created',
-            'auditable_type' => Attachment::class,
-            'auditable_id' => $attachment->id,
-            'meta' => ['content_id' => $content->id],
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 1024),
-        ]);
+        $audit->record('attachment.created', $attachment, ['content_id' => $content->id, 'filename' => $attachment->filename]);
 
         return response()->json(['attachment' => $attachment], 201);
     }

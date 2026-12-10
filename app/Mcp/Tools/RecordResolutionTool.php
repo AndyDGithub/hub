@@ -19,9 +19,9 @@ class RecordResolutionTool extends Tool
 {
     use AuthorizesTool;
 
-    protected function permission(): string
+    protected function permissions(): array
     {
-        return 'content.create';
+        return ['content.create'];
     }
 
     protected function ability(): string

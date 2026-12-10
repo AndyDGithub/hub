@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Models\AuditLog;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Console\Command;
 
 /**
@@ -13,10 +13,11 @@ use Illuminate\Console\Command;
  */
 class CreateToolToken extends Command
 {
-    /** Ability du token => permission que le compte doit déjà avoir. */
+    /** Ability du token => permissions dont le compte doit avoir au moins une. */
     public const ABILITIES = [
-        'knowledge:read' => 'content.read',
-        'knowledge:write' => 'content.create',
+        // content.read.public : compte d'agent public (portfolio), qui ne lit que les fiches publiques.
+        'knowledge:read' => ['content.read', 'content.read.public'],
+        'knowledge:write' => ['content.create'],
     ];
 
     protected $signature = 'hub:token:create
@@ -27,7 +28,7 @@ class CreateToolToken extends Command
 
     protected $description = 'Crée un token d\'outil limité (affiché une seule fois)';
 
-    public function handle(): int
+    public function handle(AuditLogger $audit): int
     {
         $user = User::query()->where('email', $this->argument('email'))->first();
         $name = (string) $this->option('name');
@@ -44,9 +45,9 @@ class CreateToolToken extends Command
         foreach ($abilities as $ability) {
             if (! isset(self::ABILITIES[$ability])) {
                 $errors[] = "Ability inconnue : {$ability} (connues : ".implode(', ', array_keys(self::ABILITIES)).').';
-            } elseif ($user && ! $user->can(self::ABILITIES[$ability])) {
+            } elseif ($user && ! $user->hasAnyPermission(self::ABILITIES[$ability])) {
                 // Un token ne peut jamais donner plus que le compte lui-même.
-                $errors[] = "Le compte n'a pas la permission ".self::ABILITIES[$ability]." requise pour {$ability}.";
+                $errors[] = "Le compte n'a aucune des permissions ".implode(' / ', self::ABILITIES[$ability])." requises pour {$ability}.";
             }
         }
         if ($user && $user->is_banned) {
@@ -60,13 +61,7 @@ class CreateToolToken extends Command
 
         $token = $user->createToken($name, $abilities, $days ? now()->addDays($days) : null);
 
-        AuditLog::query()->create([
-            'user_id' => $user->id,
-            'action' => 'token.created',
-            'auditable_type' => $token->accessToken::class,
-            'auditable_id' => $token->accessToken->id,
-            'meta' => ['name' => $name, 'abilities' => $abilities, 'days' => $days, 'via' => 'console'],
-        ]);
+        $audit->record('token.created', $token->accessToken, ['name' => $name, 'abilities' => $abilities, 'days' => $days, 'owner_id' => $user->id], false);
 
         $this->info("Token « {$name} » créé pour {$user->email} : ".implode(', ', $abilities)
             .($days ? " — expire dans {$days} jours." : ' — sans expiration.'));

@@ -55,6 +55,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'temporary_password_expires_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'session_version' => 'integer',
         ];
     }
 }

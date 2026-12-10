@@ -16,7 +16,8 @@ class SearchService
     private const REFERENCE_WEIGHT = 0.3;
 
     /** @return Collection<int, array{id:int, slug:string, type:string, title:string, excerpt:?string, score:float, snippet:string}> */
-    public function search(string $query, ?string $type = null, int $limit = 10): Collection
+    /** $publicOnly : agent public (portfolio) → seulement les fiches marquées visibility=public. */
+    public function search(string $query, ?string $type = null, int $limit = 10, bool $publicOnly = true): Collection
     {
         $query = trim($query);
         if ($query === '') {
@@ -27,6 +28,7 @@ class SearchService
             ->select('id', 'slug', 'type', 'title', 'excerpt', 'body')
             ->where('status', '!=', 'archived')
             ->when($type, fn ($q) => $q->where('type', $type))
+            ->when($publicOnly, fn ($q) => $q->where('visibility', 'public'))
             ->limit(min(50, max(1, $limit)));
 
         if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {

@@ -51,10 +51,14 @@ Pas d'inscription publique : un admin/maintainer crée le compte, la personne re
 | `premium` | ✓ | | ✓ | ✓ | | |
 | `maintainer` | ✓ | ✓ | ✓ | ✓ | `premium`, `user`, `reader` | |
 | `admin` | ✓ | ✓ (+ suppression) | ✓ | ✓ | tous | ✓ |
+| `public-agent` | fiches `public` seulement | | | | | |
 
 Permissions : `content.*`, `attachment.*`, `user.manage`, `tools.use`, `tools.premium`, et `admin.roles` / `admin.sensitive`
 (admin seul : changer rôles et permissions, réglages et secrets d'intégration, journal d'audit complet). Source : `DatabaseSeeder`.
-Visibilité par contenu (privé / groupe / personnes) via les Policies Laravel.
+Les routes vérifient des **permissions**, jamais des rôles (recommandation Spatie) ; un test (`ContentAccessTest`)
+échoue si une route de l'API n'exige pas token + compte non banni + permission. Rien n'est public.
+Visibilité par fiche : `private` (défaut) ou `public` (`hub:content:visibility`). `public-agent` = compte de service
+d'un agent public (chatbot du portfolio) : il ne voit que les fiches `public`, même par recherche.
 Chaque outil reçoit son propre token, limité à ce dont il a besoin.
 
 ### ADR-5 — IaC : git est la vérité, l'API déclenche (accepté)
@@ -76,7 +80,21 @@ qui obtient des identifiants cloud courts via OIDC. State dans un bucket chiffr�
   avec des abilities (`knowledge:read`, `knowledge:write`) et une expiration (90 j par défaut).
   Un outil MCP exige **à la fois** la permission du compte et l'ability du token (`App\Mcp\Tools\AuthorizesTool`) :
   un token lecture seule ne peut jamais écrire, même sur un compte admin. Un token ne peut pas dépasser les droits du compte.
+- Coupure des sessions : chaque JWT porte la version de session du compte (claim `sv`). Changer de mot de passe ou
+  être banni l'incrémente → tous les JWT émis avant sont refusés (y compris au refresh). Un ban supprime aussi les tokens d'outil.
+- Comptes de service (`hub:user:create … --service`) : mot de passe aléatoire jamais affiché, pas de connexion, seulement des tokens.
+- Gestion : `hub:token:list`, `hub:token:revoke <id>` (ou `--user=… --all`), `hub:user:ban <email> [--unban]`, `POST /api/users/{id}/ban|unban`.
 - Unifier sur Sanctum pour les personnes aussi reste possible plus tard, si le JWT devient un coût.
+
+### ADR-9 — Journal d'audit (2026-12-10, accepté)
+- Chaque appel API et MCP est journalisé par le middleware `AuditRequest` (lectures et refus compris) : route, paramètres
+  de route, paramètres de requête utiles, outil MCP et sa requête, statut, durée, IP, user-agent. Jamais le corps ni les en-têtes.
+- Événements métier en plus, là où ils ont lieu : `auth.login` (réussi / échoué / refusé), `auth.refresh`, `auth.logout`,
+  `auth.password_changed`, `user.created|banned|unbanned`, `token.created|revoked`, `content.visibility`, créations / modifications / suppressions.
+- Point d'écriture unique `AuditLogger` : clés sensibles masquées, textes tronqués ; un email inconnu au login n'est gardé
+  que sous forme d'empreinte (on y tape parfois son mot de passe). Champ `outcome` : success / denied / failed.
+- Consultation : `GET /api/audit-logs` (`admin.sensitive`). Conservation : `hub:audit:prune` chaque nuit, 90 j pour les
+  appels ordinaires, 365 j pour la sécurité (auth, comptes, tokens, refus). Exige la tâche cron `schedule:run`.
 
 ### ADR-8 — Outils : catalogue dans le hub, exécution là où c'est possible (2026-11-25, proposé)
 Chaque outil est déclaré dans le hub (nom, permission requise `tools.use`/`tools.premium`, où il s'exécute, limites).
@@ -100,7 +118,7 @@ Fichiers : taille max et durée de conservation par outil ; jamais servis depuis
 |---|---|---|
 | 0 — Fondations | git, dépôt privé, CI tests, bêta sur sous-domaine | fait (scripts de déploiement prêts, 1er déploiement à faire) |
 | 1 — Connaissance | fiches, import megadoc et cours, recherche FULLTEXT, résolutions d'erreurs, serveur MCP (`laravel/mcp`) | fait (OCR des PDF scannés : voir dette) |
-| 2 — Partage | visibilité par contenu, tokens par outil | |
+| 2 — Partage | rien de public, permissions partout, journal d'audit, révocation, visibilité public/privé, comptes de service | fait (2026-12-10) ; intégrations atodo et portfolio en cours |
 | 3 — Événements | webhooks vers telegram-notifier, dashboard, envoi du mot de passe temporaire | |
 | 4 — Outils | catalogue + jobs (ADR-8) ; d'abord éditeur d'images (navigateur), puis PDF, puis workers | |
 | 5 — Recherche hybride | embeddings, RRF, jeu d'évaluation | |
@@ -166,7 +184,9 @@ Reste :
 - [x] Cours : faux positifs du détecteur de secrets dans `synthese_CloudSys.md` (`Secret: aws-credentials`, nom d'un Secret K8s)
   et `synthese_CyberSec.md` (`password: généré à l'install`) → reformulés dans les fichiers (2026-12-09).
   `BDA Lc00 Welcome.pdf` reste volontairement sauté (clé d'inscription Moodle, page sans contenu de cours).
-- [ ] `GET /api/docs` (public) renvoie l'e-mail de l'auteur → ne garder que le nom (phase 2, visibilité).
-- [ ] `POST /auth/refresh` ne vérifie pas `is_banned` (les routes protégées le font, mais le token est quand même émis).
+- [x] `GET /api/docs|courses|exercices` étaient publics (corps complet des cours) et renvoyaient l'e-mail de l'auteur
+  → token + `content.read` obligatoires, nom seul (2026-12-10).
+- [x] `POST /auth/refresh` ne vérifiait pas `is_banned` → refusé et token révoqué (2026-12-10).
+- [x] La suppression de contenu acceptait le rôle maintainer alors que `content.delete` est réservé à l'admin (2026-12-10).
 - [ ] Envoi automatique du mot de passe temporaire (e-mail ou Telegram) : phase 3, événement `user.created`.
 - [ ] Mises à jour majeures en attente : `spatie/laravel-permission` 8, `laravel/framework` 13.

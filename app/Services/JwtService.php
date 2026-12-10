@@ -23,6 +23,7 @@ class JwtService
             'jti' => bin2hex(random_bytes(16)),
             'r_exp' => $now->addMinutes($refreshTtlMinutes)->timestamp,
             'roles' => $user->getRoleNames()->values()->all(),
+            'sv' => (int) $user->session_version,
         ];
 
         return $this->encode($payload);
@@ -62,6 +63,12 @@ class JwtService
         }
 
         return $decoded;
+    }
+
+    /** Vrai si les sessions du compte ont été coupées depuis l'émission du token (claim sv périmé). */
+    public function isRevokedSession(array $payload, User $user): bool
+    {
+        return (int) ($payload['sv'] ?? 0) !== (int) $user->session_version;
     }
 
     public function isBlacklisted(string $jti): bool

@@ -29,6 +29,8 @@ class DatabaseSeeder extends Seeder
         'premium' => [...self::READ, ...self::TOOLS],
         'user' => [...self::READ, 'tools.use'],
         'reader' => self::READ,
+        // Compte de service d'un agent public (portfolio) : uniquement les fiches marquées public.
+        'public-agent' => ['content.read.public'],
     ];
 
     public function run(): void

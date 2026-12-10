@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use App\Models\Content;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +31,7 @@ abstract class ContentController extends Controller
 
         // La liste n'envoie pas le corps des fiches (jusqu'à 1 Mo chacune) : GET /{slug} pour le lire.
         $query = $this->visible($request)
-            ->select(['id', 'type', 'title', 'slug', 'excerpt', 'url', 'status', 'author_id', 'published_at', 'created_at', 'updated_at'])
+            ->select(['id', 'type', 'title', 'slug', 'excerpt', 'url', 'status', 'visibility', 'author_id', 'published_at', 'created_at', 'updated_at'])
             ->with(self::AUTHOR)
             ->latest('published_at')
             ->latest('id');
@@ -58,6 +58,7 @@ abstract class ContentController extends Controller
             'body' => ['nullable', 'string'],
             'url' => ['nullable', 'url', 'max:2048'],
             'status' => ['required', Rule::in(['draft', 'published', 'archived'])],
+            'visibility' => ['sometimes', Rule::in(['private', 'public'])],
         ]);
 
         $content = Content::query()->create([
@@ -83,6 +84,7 @@ abstract class ContentController extends Controller
             'body' => ['nullable', 'string'],
             'url' => ['nullable', 'url', 'max:2048'],
             'status' => ['sometimes', 'required', Rule::in(['draft', 'published', 'archived'])],
+            'visibility' => ['sometimes', Rule::in(['private', 'public'])],
         ]);
 
         if (($validated['status'] ?? null) === 'published' && ! $content->published_at) {
@@ -91,7 +93,8 @@ abstract class ContentController extends Controller
 
         $content->update($validated);
 
-        $this->audit($request, 'updated', $content, ['changes' => array_keys($validated)]);
+        // Seuls les noms des champs changés (pas le texte) ; la visibilité, elle, est notée en clair.
+        $this->audit($request, 'updated', $content, ['changes' => array_keys($validated), 'visibility' => $validated['visibility'] ?? null]);
 
         return response()->json([$this->keys()[1] => $content->fresh()]);
     }
@@ -121,14 +124,6 @@ abstract class ContentController extends Controller
 
     private function audit(Request $request, string $verb, Content $content, array $meta = []): void
     {
-        AuditLog::query()->create([
-            'user_id' => $request->user()->id,
-            'action' => $this->type().'.'.$verb,
-            'auditable_type' => Content::class,
-            'auditable_id' => $content->id,
-            'meta' => $meta,
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 1024),
-        ]);
+        app(AuditLogger::class)->record($this->type().'.'.$verb, $content, $meta);
     }
 }

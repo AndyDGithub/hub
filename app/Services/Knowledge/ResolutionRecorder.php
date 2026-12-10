@@ -40,7 +40,7 @@ class ResolutionRecorder
         // Rien de connu et pas de solution à enregistrer : on ne crée pas de fiche vide,
         // on renvoie les fiches les plus proches.
         if (empty($data['solution'])) {
-            return ['status' => 'unknown', 'suggestions' => $this->search->search($data['error_message'], limit: 5)];
+            return ['status' => 'unknown', 'suggestions' => $this->search->search($data['error_message'], limit: 5, publicOnly: false)];
         }
 
         try {

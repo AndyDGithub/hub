@@ -19,9 +19,9 @@ class SearchKnowledgeTool extends Tool
 {
     use AuthorizesTool;
 
-    protected function permission(): string
+    protected function permissions(): array
     {
-        return 'content.read';
+        return ['content.read', 'content.read.public'];
     }
 
     protected function ability(): string
@@ -37,7 +37,7 @@ class SearchKnowledgeTool extends Tool
             'limit' => ['nullable', 'integer', 'between:1,20'],
         ]);
 
-        $results = $search->search($validated['query'], $validated['type'] ?? null, $validated['limit'] ?? 5);
+        $results = $search->search($validated['query'], $validated['type'] ?? null, $validated['limit'] ?? 5, $this->publicOnly($request));
 
         return Response::structured(['results' => $results->all()]);
     }

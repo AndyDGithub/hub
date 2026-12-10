@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AccountUsable;
+use App\Http\Middleware\AuditRequest;
 use App\Http\Middleware\Authenticated;
 use App\Http\Middleware\NotBanned;
 use App\Http\Middleware\PermissionMiddleware;
@@ -26,7 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'account.usable' => AccountUsable::class,
+            'audit' => AuditRequest::class,
         ]);
+        // Chaque appel à l'API est journalisé (lectures et refus compris). Le MCP l'ajoute dans routes/ai.php.
+        $middleware->appendToGroup('api', AuditRequest::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // API et MCP : toujours des erreurs JSON (401, 403, 422…), jamais de redirection vers une page

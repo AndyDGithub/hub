@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
  *
  *   php artisan hub:user:create alice@example.com --name="Alice" --role=reader
  *   php artisan hub:user:create alice@example.com --name="Alice" --role=reader --json   (pour un script)
+ *   php artisan hub:user:create portfolio-agent@hub.invalid --name="Agent portfolio" --role=public-agent --service
  */
 class CreateUser extends Command
 {
@@ -20,8 +21,9 @@ class CreateUser extends Command
         {email : Adresse e-mail (identifiant de connexion)}
         {--name= : Nom affiché}
         {--username= : Pseudo optionnel}
-        {--role=reader : admin, maintainer, premium, user ou reader}
-        {--json : Sortie JSON (pour un script d\'envoi)}';
+        {--role=reader : admin, maintainer, premium, user, reader ou public-agent}
+        {--json : Sortie JSON (pour un script d\'envoi)}
+        {--service : Compte d\'outil : pas de connexion possible, seulement des tokens (hub:token:create)}';
 
     protected $description = 'Crée un compte avec un mot de passe temporaire (à changer à la première connexion)';
 
@@ -49,7 +51,13 @@ class CreateUser extends Command
             return self::FAILURE;
         }
 
-        [$user, $temporary] = $provisioner->create($validator->validated(), creator: null);
+        [$user, $temporary] = $provisioner->create($validator->validated(), creator: null, service: (bool) $this->option('service'));
+
+        if ($temporary === null) {
+            $this->info("Compte de service créé : {$user->email} ({$data['role']}). Crée-lui un token : php artisan hub:token:create {$user->email} --name=… --ability=…");
+
+            return self::SUCCESS;
+        }
 
         if ($this->option('json')) {
             $this->line(json_encode([

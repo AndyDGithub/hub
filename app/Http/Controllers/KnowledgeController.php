@@ -20,15 +20,20 @@ class KnowledgeController extends Controller
         ]);
 
         return response()->json([
-            'results' => $search->search($validated['q'], $validated['type'] ?? null, (int) ($validated['limit'] ?? 10)),
+            'results' => $search->search(
+                $validated['q'], $validated['type'] ?? null, (int) ($validated['limit'] ?? 10),
+                publicOnly: ! $request->user()->can('content.read'),
+            ),
         ]);
     }
 
-    public function show(string $slug): JsonResponse
+    public function show(Request $request, string $slug): JsonResponse
     {
         $content = Content::query()
             ->where('slug', $slug)
             ->where('status', '!=', 'archived')
+            // Fiche privée demandée par un agent public : 404, comme si elle n'existait pas.
+            ->when(! $request->user()->can('content.read'), fn ($q) => $q->where('visibility', 'public'))
             ->with(['tags:id,name', 'resolution', 'author:id,name'])
             ->firstOrFail();
 

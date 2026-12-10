@@ -74,4 +74,19 @@ class KnowledgeSearchTest extends TestCase
 
         $this->assertSame(['Cours SDN', 'Manuel réseau complet'], array_column($results, 'title'));
     }
+
+    public function test_public_agent_only_finds_public_fiches(): void
+    {
+        $this->fiche('Docker volumes privé', 'Un volume Docker persiste les données.');
+        $this->fiche('Docker volumes public', 'Un volume Docker persiste les données.')->forceFill(['visibility' => 'public'])->save();
+
+        $agentHeaders = $this->as('public-agent');
+        $agent = $this->getJson('/api/knowledge/search?q=volume+docker', $agentHeaders)->assertOk()->json('results');
+        $reader = $this->getJson('/api/knowledge/search?q=volume+docker', $this->as('reader'))->assertOk()->json('results');
+
+        $this->assertSame(['Docker volumes public'], array_column($agent, 'title'));
+        $this->assertCount(2, $reader);
+        // L'agent public n'a pas accès aux listes de contenus (cours, docs…).
+        $this->getJson('/api/courses', $agentHeaders)->assertForbidden();
+    }
 }
