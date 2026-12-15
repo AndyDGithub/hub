@@ -51,6 +51,7 @@ Pas d'inscription publique : un admin/maintainer crée le compte, la personne re
 | `premium` | ✓ | | ✓ | ✓ | | |
 | `maintainer` | ✓ | ✓ | ✓ | ✓ | `premium`, `user`, `reader` | |
 | `admin` | ✓ | ✓ (+ suppression) | ✓ | ✓ | tous | ✓ |
+| `agent` | ✓ (sans pièces jointes) | créer seulement | | | | |
 | `public-agent` | fiches `public` seulement | | | | | |
 
 Permissions : `content.*`, `attachment.*`, `user.manage`, `tools.use`, `tools.premium`, et `admin.roles` / `admin.sensitive`

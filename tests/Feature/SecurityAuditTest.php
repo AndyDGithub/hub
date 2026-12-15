@@ -229,6 +229,22 @@ class SecurityAuditTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'portfolio@hub.invalid', 'password' => self::PASSWORD])->assertStatus(422);
     }
 
+    public function test_agent_role_can_only_read_and_add_fiches(): void
+    {
+        $fiche = $this->fiche('a');
+        $agent = $this->user('agent');
+        $token = $agent->createToken('atodo', ['knowledge:read', 'knowledge:write'])->plainTextToken;
+
+        $this->mcp($token, 'get-fiche', ['slug' => 'a'])->assertOk()->assertSee('orchestre');
+        $this->mcp($token, 'record-resolution', ['error_message' => 'foo: command not found', 'solution' => 'installer foo'])
+            ->assertOk()->assertSee('created');
+
+        $this->fresh()->patchJson("/api/docs/{$fiche->id}", ['title' => 'x'], $this->jwt($agent))->assertForbidden();
+        $this->fresh()->deleteJson("/api/docs/{$fiche->id}", [], $this->jwt($agent))->assertForbidden();
+        $this->fresh()->getJson('/api/users', $this->jwt($agent))->assertForbidden();
+        $this->fresh()->getJson('/api/audit-logs', $this->jwt($agent))->assertForbidden();
+    }
+
     public function test_visibility_command_is_all_or_nothing(): void
     {
         $fiche = $this->fiche('a');

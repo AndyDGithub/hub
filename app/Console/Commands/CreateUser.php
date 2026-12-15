@@ -21,7 +21,7 @@ class CreateUser extends Command
         {email : Adresse e-mail (identifiant de connexion)}
         {--name= : Nom affiché}
         {--username= : Pseudo optionnel}
-        {--role=reader : admin, maintainer, premium, user, reader ou public-agent}
+        {--role=reader : admin, maintainer, premium, user, reader, agent ou public-agent}
         {--json : Sortie JSON (pour un script d\'envoi)}
         {--service : Compte d\'outil : pas de connexion possible, seulement des tokens (hub:token:create)}';
 
